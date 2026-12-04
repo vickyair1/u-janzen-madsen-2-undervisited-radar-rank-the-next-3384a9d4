@@ -1,40 +1,44 @@
-[![u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/vickyair1/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/rank.svg)](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/vickyair1/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/reward.svg)](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![competition](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/vickyair1/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/vickyair1/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-# Undervisited Radar: Rank the Next Roblox Breakout
+# Undervisited Radar — spike-robust growth + GBM breakout ranker
 
-Bounty: [Undervisited Radar: Rank the Next Roblox Breakout](https://make.fun/c/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+Entry for the make.fun bounty "Undervisited Radar: rank the next breakout
+games": from one snapshot of games with under 25,000 visits, output an
+ordered shortlist of the games most likely to cross 100,000 visits within
+30 days.
 
-Given a snapshot of Roblox games with fourteen days of visit
-history, which titles still below 25,000 visits are about to
-break out past 100,000 within a month?  `main.py` answers
-that question for every snapshot it is handed, using nothing
-beyond the Python 3.13 standard library, and writes the
-ranked shortlist as compact JSON.
+## Approach
 
-How the ranking is produced:
+- **Spike-robust growth features.** For each game, the daily visit series is
+  fit in log space with an iteratively trimmed least-squares line (points
+  more than e^1.1 above the fit are dropped as promo spikes, up to 3
+  passes), blended 50/50 with a Theil–Sen slope. The trimmed fit yields a
+  clean current level (geometric blend of fitted level and the last-3
+  clean-day mean), a spike-tail credit for trimmed excess, deceleration,
+  and monotonicity. Thirty-day projections decay the growth rate toward
+  the platform drift (median log-drift of established games) with several
+  time constants, including a staying-power time constant driven by
+  favorites share and session length.
+- **Breakout model.** 31 features feed a blend of ridge regression (20%
+  weight on a 600-tree gradient-boosting ensemble trained on the same
+  features). The blended margin is converted to a breakout probability
+  through a Gaussian link with sigma 0.432. Model selection used
+  leave-one-snapshot-out validation (93.3% of the oracle score).
+- **List-length policy.** The number of picks maximises expected hidden
+  points: a Bayesian week-type posterior (quiet / normal / viral) over the
+  snapshot drift gives a distribution over how many games actually break
+  out; expected score is computed exactly over independent breakout
+  outcomes of the top-10 candidates, and the best length (possibly 0)
+  is emitted.
 
-- One-day spikes are set aside before any trend is trusted.
-  Each eligible game gets spike-robust growth features: a
-  log-scale trend refitted without the spike days, a decaying
-  term for whatever lift those days leave behind, and a set
-  of thirty-day projections in which growth fades toward
-  the platform drift at a pace set by favorites share and
-  average session length.
-- Two fitted models read those features.  A ridge regression
-  on standardized inputs and a gradient-boosted ensemble of
-  depth-three trees over binned inputs, both trained on the
-  twelve public practice snapshots, are blended 80/20 into
-  a predicted thirty-day log total.  The probability of
-  clearing 100,000 visits is the normal upper tail of that
-  prediction, and games are ordered by it.
-- The length of the answer is chosen, not fixed.  Drift
-  measured from established games feeds a posterior over
-  viral, normal, quiet and empty weeks; every length from
-  zero to ten is then scored by its expected test points
-  under that posterior, and the best length wins.  In a
-  week that looks empty, the empty list is the answer.
+## Run
 
-The program is fully deterministic and offline, and it
-scored LOSO 93.3/100 across the practice snapshots.
+```
+python3 main.py
+```
+
+Reads every `/input/*.in` snapshot (JSON) and writes `/output/<stem>.out`
+as `{"ranked":[...]}`. Pure Python 3 standard library, deterministic,
+well under a second per snapshot.
